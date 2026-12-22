@@ -83,7 +83,51 @@ test_edmc_recheck() (
     fi
 )
 
+test_detection_unavailable() (
+    local lookup=none output
+    pgrep() {
+        case "$lookup" in
+            none) return 1 ;;
+            error) return 2 ;;
+            missing) return 127 ;;
+            unreadable) echo 999999999 ;;
+        esac
+    }
+    ASSUME_YES=false
+    # No matches must continue without prompting, even with stdin closed.
+    ensure_edmc_not_running </dev/null
+    for lookup in error missing unreadable; do
+        if (ensure_edmc_not_running <<< n) >/dev/null 2>&1; then
+            echo "Installer ignored declined confirmation for $lookup" >&2
+            exit 1
+        fi
+        ensure_edmc_not_running <<< y >/dev/null
+    done
+    ASSUME_YES=true
+    output=$(ensure_edmc_not_running </dev/null)
+    [[ "$output" == *"Continuing without automatic"* ]]
+)
+
+test_detection_fails_on_recheck() (
+    local closed=false
+    ASSUME_YES=false
+    is_edmc_running() {
+        if [[ "$closed" == true ]]; then return 2; fi
+        return 0
+    }
+    prompt_yes_no() {
+        if [[ "$closed" == true ]]; then return 1; fi
+        closed=true
+    }
+    if (ensure_edmc_not_running <<< "") >/dev/null 2>&1; then
+        echo "Installer skipped confirmation after failed recheck" >&2
+        exit 1
+    fi
+)
+
 MODERN_OVERLAY_INSTALLER_IMPORT=1 source "$SCRIPT_DIR/scripts/install_linux.sh"
 test_preserves_user_groupings_on_update
 test_edmc_commands
 test_edmc_recheck
+test_detection_unavailable
+test_detection_fails_on_recheck
