@@ -1,5 +1,39 @@
 # Release Notes
 
+## 0.9.3
+
+### Maintenance
+
+- Added built-in overlay group definitions for EDMC-ExplorerLite Summary and Radar. [#276](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/276)
+
+### Bug Fixes
+
+- Fixed a delay of up to seven seconds when closing EDMC with clients still connected to the overlay server. [#271](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/271)
+- If EDMC crashes or is forcibly closed, the overlay now exits after five failed attempts to reconnect. A quiet but connected overlay stays open. [#274](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/274)
+- If the overlay repeatedly exits while EDMC is running, the watchdog now pauses and tries again automatically. It allows up to three launches per minute, and closing EDMC interrupts the wait. [#281](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/281)
+- The Linux installer no longer mistakes an EDMC folder open in Dolphin or a script open in an editor for a running copy of EDMC. If it cannot check, it asks you to confirm that EDMC is closed. With `--assume-yes`, it warns you and continues. [#270](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/270)
+
+### Documentation
+
+- Clarified how long messages and shapes stay visible. A `ttl` of zero or less expires on the next cleanup cycle. To keep an item visible, use a positive `ttl` and resend it with the same `id` before it expires. This corrects the API documentation without changing runtime behavior. [#276](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/276)
+
+## 0.9.2
+
+### Features for Plugin Developers
+
+- [`send_shape`](https://github.com/SweetJonnySauce/EDMCModernOverlay/wiki/send_shape-API) now supports circles. Set `shape="circle"`, use `x` and `y` for the center, and specify a positive `radius`. To keep concentric circles aligned as the overlay scales, put them in the same [plugin group](https://github.com/SweetJonnySauce/EDMCModernOverlay/wiki/define_plugin_group-API). Thanks to @dwomble for suggesting circles for [EDMC-ExplorerLite](https://github.com/dwomble/EDMC-ExplorerLite).
+- Circles and rectangles now accept an optional `thickness` parameter for the outline. If your plugin uses circles or `thickness`, let users know they need EDMCModernOverlay 0.9.2 or later. Legacy EDMCOverlay and edmcoverlay2 do not support these features.
+
+### Bug Fixes
+
+- Reinstalling the overlay now preserves custom font preferences. [#259](https://github.com/SweetJonnySauce/EDMCModernOverlay/issues/259)
+
+## 0.9.1
+
+### Bug Fixes
+
+- Fixed a Windows startup crash that prevented the Overlay Controller from opening in 0.9.0. [#241](https://github.com/SweetJonnySauce/EDMCModernOverlay/issues/241)
+
 ## 0.9.0
 
 ### Features
