@@ -1839,8 +1839,45 @@ classify_plugin_directory() {
     PLUGIN_DIR_KIND="standard"
 }
 
+is_edmc_command() {
+    local executable="${1##*/}"
+    case "${executable,,}" in
+        edmarketconnector|edmarketconnector.py) return 0 ;;
+    esac
+    [[ "$executable" =~ ^python([0-9]+(\.[0-9]+)*)?$ ]] || return 1
+    shift
+    # Only the interpreter's script or module can identify EDMC.
+    while (( $# )); do
+        case "$1" in
+            -c) return 1 ;;
+            -m) [[ "${2:-}" == EDMarketConnector ]]; return ;;
+            --) shift; break ;;
+            -W|-X) shift; (( $# )) || return 1 ;;
+            -*) ;;
+            *) break ;;
+        esac
+        shift
+    done
+    (( $# )) || return 1
+    local script="${1##*/}"
+    [[ "${script,,}" == edmarketconnector.py || "${script,,}" == edmarketconnector ]]
+}
+
+is_edmc_running() {
+    local pid
+    local -a args
+    # Keep argument boundaries, including spaces in paths. A candidate may exit mid-check.
+    while read -r pid; do
+        mapfile -d '' -t args 2>/dev/null < "/proc/$pid/cmdline" || continue
+        if (( ${#args[@]} )) && is_edmc_command "${args[@]}"; then
+            return 0
+        fi
+    done < <(pgrep -fi 'EDMarketConnector' 2>/dev/null)
+    return 1
+}
+
 ensure_edmc_not_running() {
-    if command -v pgrep >/dev/null 2>&1 && pgrep -f "EDMarketConnector.py" >/dev/null 2>&1; then
+    if command -v pgrep >/dev/null 2>&1 && is_edmc_running; then
         echo "⚠️  EDMarketConnector appears to be running."
         log_verbose "EDMarketConnector process detected via pgrep."
         if [[ "$ASSUME_YES" == true ]]; then
@@ -1850,7 +1887,7 @@ ensure_edmc_not_running() {
         if prompt_yes_no "Quit EDMarketConnector and continue installation?"; then
             echo "Please close EDMarketConnector now, then press Enter to continue."
             read -r _
-            if pgrep -f "EDMarketConnector" >/dev/null 2>&1; then
+            if is_edmc_running; then
                 echo "❌ EDMarketConnector is still running. Aborting." >&2
                 log_verbose "Installation aborted because EDMC continued running."
                 exit 1
