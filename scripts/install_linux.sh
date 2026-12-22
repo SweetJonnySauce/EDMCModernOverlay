@@ -1839,8 +1839,62 @@ classify_plugin_directory() {
     PLUGIN_DIR_KIND="standard"
 }
 
+is_edmc_command() {
+    local executable="${1##*/}"
+    case "${executable,,}" in
+        edmarketconnector|edmarketconnector.py) return 0 ;;
+    esac
+    [[ "$executable" =~ ^python([0-9]+(\.[0-9]+)*)?$ ]] || return 1
+    shift
+    # Only the interpreter's script or module can identify EDMC.
+    while (( $# )); do
+        case "$1" in
+            -c) return 1 ;;
+            -m) [[ "${2:-}" == EDMarketConnector ]]; return ;;
+            --) shift; break ;;
+            -W|-X) shift; (( $# )) || return 1 ;;
+            -*) ;;
+            *) break ;;
+        esac
+        shift
+    done
+    (( $# )) || return 1
+    local script="${1##*/}"
+    [[ "${script,,}" == edmarketconnector.py || "${script,,}" == edmarketconnector ]]
+}
+
+is_edmc_running() {
+    # 0 = running, 1 = no match, 2 = detection unavailable.
+    local pid candidates arg result=1
+    local -a args
+    [[ -r /proc/self/cmdline ]] || return 2
+    candidates=$(pgrep -f 'EDMarketConnector|edmarketconnector' 2>/dev/null) || {
+        [[ $? == 1 ]] && return 1
+        return 2
+    }
+    # Read NUL-delimited arguments without requiring Bash 4.4's mapfile -d.
+    while read -r pid; do
+        [[ "$pid" =~ ^[0-9]+$ ]] || return 2
+        args=()
+        if ! while IFS= read -r -d '' arg; do
+            args+=("$arg")
+        done 2>/dev/null < "/proc/$pid/cmdline"; then
+            result=2
+            continue
+        fi
+        if [[ -z "${args[0]:-}" ]]; then
+            result=2
+        elif is_edmc_command "${args[@]}"; then
+            return 0
+        fi
+    done <<< "$candidates"
+    return "$result"
+}
+
 ensure_edmc_not_running() {
-    if command -v pgrep >/dev/null 2>&1 && pgrep -f "EDMarketConnector" >/dev/null 2>&1; then
+    local status=0
+    is_edmc_running || status=$?
+    if (( status == 0 )); then
         echo "⚠️  EDMarketConnector appears to be running."
         log_verbose "EDMarketConnector process detected via pgrep."
         if [[ "$ASSUME_YES" == true ]]; then
@@ -1850,7 +1904,8 @@ ensure_edmc_not_running() {
         if prompt_yes_no "Quit EDMarketConnector and continue installation?"; then
             echo "Please close EDMarketConnector now, then press Enter to continue."
             read -r _
-            if pgrep -f "EDMarketConnector" >/dev/null 2>&1; then
+            is_edmc_running || status=$?
+            if (( status == 0 )); then
                 echo "❌ EDMarketConnector is still running. Aborting." >&2
                 log_verbose "Installation aborted because EDMC continued running."
                 exit 1
@@ -1860,18 +1915,21 @@ ensure_edmc_not_running() {
             log_verbose "User declined to close EDMarketConnector."
             exit 1
         fi
-    elif ! command -v pgrep >/dev/null 2>&1; then
-        echo "⚠️  Cannot automatically detect if EDMarketConnector is running (pgrep not available)."
+    fi
+    if (( status == 2 )); then
+        echo "⚠️  Cannot automatically detect if EDMarketConnector is running."
         echo "    Please ensure the application is closed before continuing."
         if [[ "$ASSUME_YES" == true ]]; then
             echo "ℹ️  Continuing without automatic EDMarketConnector detection due to --assume-yes."
             return
         fi
-        if ! prompt_yes_no "Continue with installation?"; then
+        if ! prompt_yes_no "Is EDMarketConnector closed and safe to update?"; then
             echo "❌ Installation aborted by user." >&2
             log_verbose "User aborted due to unknown EDMC status."
             exit 1
         fi
+    else
+        log_verbose "No running EDMarketConnector process detected."
     fi
 }
 
@@ -2357,7 +2415,6 @@ PY
     classify_plugin_directory
     log_verbose "Plugin directory resolved to: ${PLUGIN_DIR:-unset}"
     ensure_edmc_not_running
-    log_verbose "Confirmed EDMarketConnector is not running."
     ensure_system_packages
     check_flatpak_permission
     select_compositor_profile
