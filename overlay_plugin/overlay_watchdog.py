@@ -13,7 +13,7 @@ LogFunc = Callable[[str], None]
 
 
 class OverlayWatchdog:
-    """Launches the overlay as a subprocess and restarts it if it crashes."""
+    """Supervise the overlay, counting the initial launch toward the rolling restart limit."""
 
     def __init__(
         self,
@@ -80,24 +80,23 @@ class OverlayWatchdog:
     def _run(self) -> None:
         while not self._stop_event.is_set():
             if not self._process or self._process.poll() is not None:
-                if not self._can_restart():
-                    self._debug("Overlay restart limit reached; watchdog giving up")
+                delay = self._restart_delay()
+                if delay > 0:
+                    self._log(f"Overlay launch limit reached. Retrying in {delay:.1f}s.")
+                    if self._stop_event.wait(delay):
+                        return
+                    continue
+                if self._stop_event.is_set():
                     return
+                self._restart_times.append(time.monotonic())
                 self._spawn_overlay()
             self._wait_for_exit(interval=1.0)
 
-    def _can_restart(self) -> bool:
-        now = time.monotonic()
-        self._restart_times.append(now)
+    def _restart_delay(self) -> float:
+        """Wait only until the oldest of the last N launch attempts expires."""
         if len(self._restart_times) < self._max_restarts:
-            return True
-        window = now - self._restart_times[0]
-        if window <= self._restart_window:
-            self._debug(
-                "Overlay restart throttled: %d attempts within %.1fs"
-                % (len(self._restart_times), window)
-            )
-        return window > self._restart_window
+            return 0.0
+        return max(0.0, self._restart_times[0] + self._restart_window - time.monotonic())
 
     def _spawn_overlay(self) -> None:
         self._debug("Launching overlay client: %s" % self._format_command())
