@@ -45,8 +45,9 @@ class SocketBroadcaster:
 
         Returns ``True`` when the listener becomes ready, ``False`` otherwise.
         """
-        if self._thread and self._thread.is_alive():
-            return True
+        worker = self._thread
+        if worker and worker.is_alive():
+            return self._ready_event.is_set() and not self._stop_event.is_set() and self._start_error is None
 
         self._stop_event.clear()
         self._ready_event.clear()
@@ -63,7 +64,7 @@ class SocketBroadcaster:
             self.stop()
             return False
 
-        return True
+        return not self._stop_event.is_set()
 
     def stop(self) -> None:
         """Stop the server and release resources.
@@ -92,11 +93,6 @@ class SocketBroadcaster:
                     "Broadcast server thread still running after %.1fs; leaving the daemon thread behind"
                     % _STOP_JOIN_SECONDS
                 )
-                return
-        self._loop = None
-        self._thread = None
-        self._server = None
-        self._clients.clear()
 
     def publish(self, payload: Dict[str, Any]) -> None:
         """Queue a payload to broadcast to all connected clients."""
@@ -112,9 +108,17 @@ class SocketBroadcaster:
     # Internal helpers -----------------------------------------------------
 
     def _run(self) -> None:
-        if self._loop is not None:
-            return
+        try:
+            self._run_server_loop()
+        finally:
+            # Only the worker can release its state after a timed-out join.
+            self._clients.clear()
+            self._server = None
+            self._loop = None
+            self._queue = queue.Queue()
+            self._thread = None
 
+    def _run_server_loop(self) -> None:
         loop = asyncio.new_event_loop()
         self._loop = loop
         asyncio.set_event_loop(loop)
@@ -189,6 +193,19 @@ class SocketBroadcaster:
             self._cancel_connection_log_timer()
             self._server = None
 
+    async def _close_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        """Keep draining writers visible to shutdown until their close completes."""
+        try:
+            if self._stop_event.is_set():
+                self._abort_writer(writer)
+            else:
+                writer.close()
+                await writer.wait_closed()
+        except OSError:
+            pass  # The peer may already have reset the connection.
+        finally:
+            self._clients.discard((reader, writer))
+
     def _abort_writer(self, writer: asyncio.StreamWriter) -> None:
         """Drop a client socket without waiting for a graceful close."""
         try:
@@ -255,8 +272,7 @@ class SocketBroadcaster:
         except Exception:
             pass
         finally:
-            self._clients.discard((reader, writer))
-            self._abort_writer(writer)
+            await self._close_client(reader, writer)
         self._queue_connection_log("disconnected", peer)
 
     async def _broadcast(self, message: str) -> None:
@@ -271,10 +287,8 @@ class SocketBroadcaster:
                 await writer.drain()
             except Exception:
                 stale.append(reader_writer)
-        for reader_writer in stale:
-            self._clients.discard(reader_writer)
-            _reader, writer = reader_writer
-            self._abort_writer(writer)
+        for reader, writer in stale:
+            await self._close_client(reader, writer)
 
     def _queue_connection_log(self, action: str, peer: Any) -> None:
         log_fn = self.log_debug or self.log
