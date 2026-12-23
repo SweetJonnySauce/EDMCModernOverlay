@@ -115,6 +115,33 @@ echo "PROFILE_SOURCE=${{PROFILE_SOURCE:-}}"
     assert lines.get("PROFILE_SOURCE") == "auto"
 
 
+def test_bazzite_wayland_install_skips_pywayland_build(tmp_path: Path) -> None:
+    installer = _write_trimmed_installer(str(tmp_path))
+    client = tmp_path / "overlay_client"
+    (client / ".venv/bin").mkdir(parents=True)
+    (client / ".venv/bin/activate").write_text("deactivate() { :; }\n", encoding="utf-8")
+    (client / "requirements").symlink_to(REPO_ROOT / "overlay_client/requirements")
+    output = _run_bash(f"""
+export MODERN_OVERLAY_INSTALLER_IMPORT=1
+source "{installer}"
+select_profile_by_id fedora-ostree
+printf 'package=%s\n' "${{PROFILE_PACKAGES_WAYLAND[@]}}"
+detect_display_stack() {{ echo wayland; }}
+prompt_yes_no_default_no() {{ return 1; }}
+ensure_wayland_protocol_file() {{ return 1; }}
+pip() {{
+    echo "$@"
+    if [[ "$2" == "-r" ]]; then cat "$3"; fi
+}}
+create_venv_and_install "{tmp_path}"
+""", os.environ.copy())
+    packages = {line.removeprefix("package=") for line in output.splitlines() if line.startswith("package=")}
+    assert packages == {"xwininfo", "xprop"}
+    assert "PyQt6>=" in output
+    assert "pydbus" in output
+    assert "pywayland" not in output.lower()
+
+
 def test_fedora_non_ostree_keeps_fedora_profile() -> None:
     env = os.environ.copy()
     with tempfile.TemporaryDirectory() as tmpdir:

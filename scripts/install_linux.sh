@@ -198,58 +198,6 @@ parse_rpm_ostree_requested_packages() {
         | sort -u
 }
 
-get_python_minor_version() {
-    local version major minor
-    version="$(python3 - <<'PY' 2>/dev/null
-import sys
-print(f"{sys.version_info.major}.{sys.version_info.minor}")
-PY
-)"
-    IFS='.' read -r major minor <<<"$version"
-    if [[ -z "$major" || -z "$minor" ]]; then
-        log_verbose "Unable to determine python3 minor version (raw='${version:-empty}')."
-        return 1
-    fi
-    printf '%s' "$minor"
-}
-
-expand_dynamic_packages() {
-    local pkg minor=""
-    for pkg in "$@"; do
-        case "$pkg" in
-            'python3.<minor>-devel')
-                if [[ -z "$minor" ]]; then
-                    minor="$(get_python_minor_version)" || minor=""
-                fi
-                if [[ -n "$minor" ]]; then
-                    printf '%s\n' "python3.${minor}-devel"
-                else
-                    printf '%s\n' "$pkg"
-                fi
-                ;;
-            *)
-                printf '%s\n' "$pkg"
-                ;;
-        esac
-    done
-}
-
-ensure_wayland_protocol_file() {
-    local protocol_path="/usr/share/wayland/wayland.xml"
-    if [[ -f "$protocol_path" ]]; then
-        return 0
-    fi
-    echo "⚠️  Missing Wayland protocol file: ${protocol_path}"
-    if is_ostree_system; then
-        echo "    rpm-ostree applies Wayland protocol packages after a reboot."
-        echo "    Please reboot, then re-run the installer to finish the Wayland setup."
-    else
-        echo "    Install your distro's Wayland protocol packages (e.g., wayland-protocols/wayland-devel) and re-run."
-    fi
-    log_verbose "Wayland protocol file missing at ${protocol_path}"
-    return 1
-}
-
 print_breaking_change_warning() {
     cat <<'EOF'
 ⚠️  Breaking upgrade notice
@@ -2075,9 +2023,6 @@ ensure_system_packages() {
         packages+=("${PROFILE_PACKAGES_FLATPAK[@]}")
         fallback_notice+=" flatpak-spawn"
     fi
-    if [[ "$PROFILE_ID" == "fedora-ostree" ]]; then
-        mapfile -t packages < <(expand_dynamic_packages "${packages[@]}")
-    fi
     if ((${#packages[@]} == 0)); then
         echo "⚠️  Automatic dependency installation is disabled for profile '$PROFILE_LABEL'."
         echo "    Ensure these packages (or their equivalents) are installed manually: ${fallback_notice}"
@@ -2087,7 +2032,7 @@ ensure_system_packages() {
 
     if [[ "$session_stack" == "wayland" && ${#PROFILE_PACKAGES_WAYLAND[@]} > 0 ]]; then
         echo "ℹ️  Wayland session detected; including helper packages with the core dependencies."
-        echo "ℹ️  Wayland-specific Python dependencies install inside overlay_client/.venv; some distros require extra Wayland dev packages."
+        echo "ℹ️  Wayland-specific Python dependencies install inside overlay_client/.venv."
     elif [[ "$session_stack" == "x11" && ${#PROFILE_PACKAGES_WAYLAND[@]} > 0 ]]; then
         echo "ℹ️  X11 session detected; skipping Wayland helper packages."
     elif [[ "$session_stack" == "unknown" && ${#PROFILE_PACKAGES_WAYLAND[@]} > 0 ]]; then
@@ -2236,18 +2181,9 @@ create_venv_and_install() {
     local session_stack
     session_stack="$(detect_display_stack)"
     if [[ "$session_stack" == "wayland" ]]; then
-        if ! ensure_wayland_protocol_file; then
-            deactivate
-            exit 1
-        fi
         echo "📦 Installing Wayland-specific Python helpers into the virtualenv..."
         log_command pip install -r overlay_client/requirements/wayland.txt
         pip install -r overlay_client/requirements/wayland.txt
-        if [[ "$PROFILE_ID" == "fedora-ostree" ]]; then
-            echo "📦 Installing Bazzite Wayland build helpers into the virtualenv..."
-            log_command pip install pywayland PyQt6-Qt6
-            pip install pywayland PyQt6-Qt6
-        fi
     else
         echo "ℹ️  Skipping Wayland-specific Python helpers (session type: ${session_stack:-unknown})."
     fi

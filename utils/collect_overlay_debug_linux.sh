@@ -452,10 +452,9 @@ abbrev_path() {
 
 check_python_modules() {
     print_header "Python Module Checks"
-    echo "Note: pywayland and PyQt6.QtWaylandClient are Wayland-only helpers."
+    echo "PyQt6.QtWaylandClient is optional for Wayland layer-shell support."
     local modules=(
         pydbus
-        pywayland
         PyQt6.QtWaylandClient
     )
     local interpreters=()

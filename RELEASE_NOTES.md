@@ -8,6 +8,7 @@
 
 ### Bug Fixes
 
+- The Linux installer no longer tries to build the unused PyWayland package, which could cause Wayland installations to fail on Fedora 45 with Python 3.15. [#275](https://github.com/SweetJonnySauce/EDMCModernOverlay/issues/275)
 - Fixed a delay of up to seven seconds when closing EDMC with clients still connected to the overlay server. [#271](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/271)
 - If EDMC crashes or is forcibly closed, the overlay now exits after five failed attempts to reconnect. A quiet but connected overlay stays open. [#274](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/274)
 - If the overlay repeatedly exits while EDMC is running, the watchdog now pauses and tries again automatically. It allows up to three launches per minute, and closing EDMC interrupts the wait. [#281](https://github.com/SweetJonnySauce/EDMCModernOverlay/pull/281)

@@ -140,10 +140,7 @@
         ],
         "wayland": [
           "xwininfo",
-          "xprop",
-          "plasma-wayland-protocols",
-          "wayland-devel",
-          "python3.<minor>-devel"
+          "xprop"
         ],
         "flatpak": [
           "flatpak-spawn"
@@ -295,7 +292,7 @@
       },
       "env_overrides": {},
       "notes": [
-        "No Qt scaling override by default; ensure pywayland and compositor CLIs (swaymsg/hyprctl) are installed for follow mode."
+        "Follow mode uses swaymsg on Sway and Wayfire or hyprctl on Hyprland. Qt scaling is unchanged by default."
       ],
       "provenance": "Detected wlroots-based compositor on Wayland."
     }
