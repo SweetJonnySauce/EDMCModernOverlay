@@ -156,18 +156,7 @@ When running under X11/Wayland the overlay lets the compositor manage its window
 
 Modern Overlay now ships with compositor-aware helpers and multiple fallbacks. The plugin publishes the detected session type/compositor in every `OverlayConfig` message, and all decisions are logged when EDMC logging is set to DEBUG. To get the most out of the Wayland path:
 
-- **wlroots compositors (Sway, Wayfire, Hyprland):** The installer pulls in `pywayland>=0.4.15` inside `overlay_client/.venv` on Wayland; ensure `swaymsg`/`hyprctl` are available on `PATH`. The client requests a layer-shell surface so the HUD stays above fullscreen apps and uses compositor-side input suppression. If you skipped the installer or need to reinstall manually:
-  ```bash
-  cd /path/to/EDMCModernOverlay
-  source overlay_client/.venv/bin/activate
-  pip install pywayland
-  # swaymsg/hyprctl live under /usr/bin after installing sway or hyprland.
-  # Append /usr/bin to PATH (only if not already present):
-  if ! echo "$PATH" | tr ':' '\n' | grep -qx '/usr/bin'; then
-    echo 'export PATH="/usr/bin:$PATH"' >> ~/.bashrc   # adjust for zsh/fish as needed
-  fi
-  source ~/.bashrc
-  ```
+- **Sway, Wayfire and Hyprland** — For follow mode, make sure `swaymsg` (Sway and Wayfire) or `hyprctl` (Hyprland) is on `PATH`. The client attempts to use layer-shell when the Qt bindings are available.
 - **KDE Plasma (KWin):** Set `force_xwayland` to **false** in `overlay_settings.json`. KWin—Plasma handles Wayland windows natively, and forcing XWayland can break input/stacking.
 
 - **XWayland mode:** On Wayland sessions the overlay forces itself to launch under XWayland for compatibility. Keep this path in mind on GNOME Shell (Wayland), where native layer-shell hooks are not yet available; the overlay behaves like it does on X11 and stays pinned above Elite.
